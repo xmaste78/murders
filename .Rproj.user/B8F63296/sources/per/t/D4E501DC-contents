@@ -1,0 +1,457 @@
+# Nettoyage de l'environnement
+
+remove(list=ls())
+
+# Packages nécessaires
+
+install.packages(c(
+  "tidyverse",
+  "readr",
+  "scales",
+  "stringr",
+  "ggrepel",
+  "ggplot2",
+  "tidyr"
+))
+
+# Librairies 
+library(tidyverse)
+library(readr)
+library(scales)
+library(stringr)
+library(ggrepel)
+library(ggplot2)
+library(tidyr)
+
+### Chemin du fichier
+
+setwd("C:/Personal Directory/Seminaires/Seminaire FANAF-Etats statistiques CIMA et pilotage stratégique_Abidjan avril 2026/Cas Pratiques")
+data <- read.csv("Donnees_Techniques_Financieres_Non_Vie_Marche.csv",header=TRUE,sep=";",dec=",")
+str(data)
+
+
+### Selection des sociétés a analyser
+
+Select_Data <-  data %>%
+  filter(Societe %in% c("RisqueSolva","Solvea","Marche"))
+
+# CA Transport
+data_short <- Select_Data %>%
+  mutate(ChiffreAffairesTransport=ChiffreAffairesTranspAer+ChiffreAffairesTranspMar+ChiffreAffairesTranspAutres)  %>%
+  select(-ChiffreAffairesAcceptation,-ChiffreAffairesAutresRis,-ChiffreAffairesTranspAer,
+       -ChiffreAffairesTranspMar,-ChiffreAffairesTranspAutres)
+
+
+### Analyse Croissance du chiffre d'affaires par branche
+
+data_long <- data_short  %>%
+  pivot_longer(
+    cols = starts_with("ChiffreAffaires"),
+    names_to = "Branche",
+    values_to = "CA"
+  )
+
+data_long <- data_long %>%
+  arrange(Societe, Branche, Annee)
+
+data_growth <- data_long %>%
+  group_by(Societe, Branche) %>%
+  arrange(Annee) %>%
+  mutate(Croissance = (CA / lag(CA) - 1) * 100)
+
+data_growth  %>%
+  ggplot(aes(x = Annee, y = Croissance, color = Societe)) +
+   geom_line(size = 2) +
+    geom_point() +
+    scale_x_continuous(
+    breaks = seq(min(data_growth$Annee), max(data_growth$Annee), by = 1)
+  ) +
+  facet_wrap(~Branche, scales = "free_y") +
+  labs(
+    title = "Croissance du chiffre d'affaires par société et par branche",
+    x = "Année",
+    y = "Taux de croissance (%)"
+  ) +
+  theme_minimal()+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# Graphique par branche 
+
+Branches <- unique(data_growth$Branche)
+
+for (b in Branches) {
+  p <- ggplot(filter(data_growth, Branche == b),
+              aes(x = Annee, y = Croissance, color = Societe, group = Societe)) +
+    geom_line(size = 2) +
+    geom_point() +
+    scale_x_continuous(breaks = sort(unique(data_growth$Annee))) +
+    labs(
+      title = paste("Croissance du CA -", b),
+      x = "Année",
+      y = "Croissance (%)"
+    ) +
+    theme_minimal()+
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  print(p)
+}
+
+
+
+### Analyse du S/P par branche
+
+data_short_2 <- data_short %>%
+  select(-SP_Acceptation,-SP_AutresRis,
+         -SP_TranspMar,-SP_TranspAutres)
+  
+data_long <- data_short_2 %>%
+  pivot_longer(
+    cols = starts_with("SP_"),
+    names_to = "Branche",
+    values_to = "Sinistres"
+  )
+
+ggplot(data_long, aes(x = Annee, y = Sinistres, color = Societe, group = Societe)) +
+  geom_line(size = 2) +
+  geom_point() +
+  facet_wrap(~Branche, scales = "free_y") +
+  scale_x_continuous(breaks = sort(unique(data_long$Annee))) +
+  labs(
+    title = "Évolution des sinistres payés par branche et par société",
+    x = "Année",
+    y = "Sinistres payés"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# Graphique par branche 
+
+Branches <- unique(data_long$Branche)
+
+for (b in Branches) {
+  p <- ggplot(filter(data_long, Branche == b),
+              aes(x = Annee, y = Sinistres, color = Societe, group = Societe)) +
+    geom_line(size = 1.5) +
+    geom_point() +
+    scale_x_continuous(breaks = sort(unique(data_long$Annee))) +
+    labs(
+      title = paste("Évolution des sinistres -", b),
+      x = "Année",
+      y = "Sinistres payés"
+    ) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  print(p)
+}
+
+
+### Analyse de la Plus Value latente des actifs
+
+data_long <- data_short %>%
+  pivot_longer(
+    cols = ends_with("PlusValue"),
+    names_to = "Branche",
+    values_to = "PlusValue"
+  )
+
+ggplot(data_long, aes(x = Annee, y = PlusValue/1000000, color = Societe, group = Societe)) +
+  geom_line(size = 1) +
+  geom_point() +
+  facet_wrap(~Branche, scales = "free_y") +
+  scale_x_continuous(breaks = sort(unique(data_long$Annee))) +
+  labs(
+    title = "Évolution des plus-values par branche et par société",
+    x = "Année",
+    y = "Plus-value (MFCFA)"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# Graphique par branche 
+
+Branches <- unique(data_long$Branche)
+
+for (b in Branches) {
+  p <- ggplot(filter(data_long, Branche == b),
+              aes(x = Annee, y = PlusValue/1000000, color = Societe, group = Societe)) +
+    geom_line(size = 1.5) +
+    geom_point() +
+    scale_x_continuous(breaks = sort(unique(data_long$Annee))) +
+    labs(
+      title = paste("Évolution des plus-values -", b),
+      x = "Année",
+      y = "Plus-value (MFCFA)"
+    ) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  print(p)
+}
+
+# Analyse de la Depreciation des actifs
+
+data_long <- data_short %>%
+  pivot_longer(
+    cols = ends_with("Depreciation"),
+    names_to = "Branche",
+    values_to = "Depreciation"
+  )
+
+ggplot(data_long, aes(x = Annee, y = Depreciation/1000000, color = Societe, group = Societe)) +
+  geom_line(size = 1) +
+  geom_point() +
+  facet_wrap(~Branche, scales = "free_y") +
+  scale_x_continuous(breaks = sort(unique(data_long$Annee))) +
+  labs(
+    title = "Évolution des plus-values par branche et par société",
+    x = "Année",
+    y = "Plus-value (MFCFA)"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+# Graphique par branche 
+
+Branches <- unique(data_long$Branche)
+
+for (b in Branches) {
+  p <- ggplot(filter(data_long, Branche == b),
+              aes(x = Annee, y = Depreciation/1000000, color = Societe, group = Societe)) +
+    geom_line(size = 1.5) +
+    geom_point() +
+    scale_x_continuous(breaks = sort(unique(data_long$Annee))) +
+    labs(
+      title = paste("Évolution des plus-values -", b),
+      x = "Année",
+      y = "Plus-value (MFCFA)"
+    ) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+  
+  print(p)
+}
+
+
+### Analyse Chiffres d'affaires et Résultat
+
+data_short <- Select_Data %>%
+  filter(Societe %in% c("RisqueSolva","Solvea"))%>%
+  mutate(CA_Total = rowSums(select(., starts_with("ChiffreAffaires")), na.rm = TRUE))
+
+data_growth <- data_short %>%
+  arrange(Societe, Annee) %>%
+  group_by(Societe) %>%
+  mutate(
+    CA_Total = CA_Total / 1000000,
+    ResultatExo = ResultatExo / 1000000
+  ) %>%
+  ungroup()
+
+
+ggplot(data_growth,
+       aes(x = CA_Total,
+           y = ResultatExo,
+           label = Annee)) +
+  geom_point(color = "blue", size = 2, alpha = 0.7) +
+  geom_text_repel(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, linetype = "dashed", color = "green") +
+  facet_wrap(~Societe) +
+  labs(
+    title = "CA vs  Résultat par société",
+    x = "Chiffre d'affaires (MFCFA)",
+    y = "Résultat (MFCFA)"
+  ) +
+  theme_minimal()
+
+
+data_short <- data %>%
+  filter(Societe %in% c("Marche"))%>%
+  mutate(CA_Total = rowSums(select(., starts_with("ChiffreAffaires")), na.rm = TRUE))
+
+data_growth <- data_short %>%
+  arrange(Societe, Annee) %>%
+  group_by(Societe) %>%
+  mutate(
+    CA_Total = CA_Total / 1000000,
+    ResultatExo = ResultatExo / 1000000
+  ) %>%
+  ungroup()
+
+
+ggplot(data_growth,
+       aes(x = CA_Total,
+           y = ResultatExo,
+           label = Annee)) +
+  geom_point(color = "blue", size = 2, alpha = 0.7) +
+  geom_text_repel(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, linetype = "dashed", color = "green") +
+  facet_wrap(~Societe) +
+  labs(
+    title = "CA vs  Résultat par société",
+    x = "Chiffre d'affaires (MFCFA)",
+    y = "Résultat (MFCFA)"
+  ) +
+  theme_minimal()
+
+
+### Analyse des Resultats financiers
+
+data_short_3 <- Select_Data %>%
+  mutate(
+    PlacementsC4 = PlacementsC4 / 10000000000,
+    ProduitsFinNets = ProduitsFinNets / 1000000000
+  )
+
+ggplot(data_short_3, aes(x = factor(Annee))) +
+  # Barres Placements
+  geom_bar(aes(y = PlacementsC4, fill = "Placements"),
+           stat = "identity", width = 0.35,
+           position = position_nudge(x = -0.1)) +
+  
+  geom_text(aes(y = PlacementsC4, label = round(PlacementsC4, 1)),
+            vjust = -0.5, size = 3, color = "#056090",
+            position = position_nudge(x = -0.1)) +
+  
+  # Barres Produits financiers
+  geom_bar(aes(y = ProduitsFinNets, fill = "Produits financiers"),
+           stat = "identity", width = 0.35,
+           position = position_nudge(x = 0.25)) +
+  
+  geom_text(aes(y = ProduitsFinNets, label = round(ProduitsFinNets, 1)),
+            vjust = -0.5, size = 3, color = "orange",
+            position = position_nudge(x = 0.25)) +
+  
+  # Courbe rendement
+  geom_line(aes(y = RdmActifs_C4, color = "Rendements financiers (%)", group = 1),
+            size = 1.2) +
+  
+  geom_point(aes(y = RdmActifs_C4, color = "Rendements financiers (%)"),
+             size = 3) +
+  
+  geom_text(aes(y = RdmActifs_C4,
+                label = paste0(round(RdmActifs_C4, 1), "%"),
+                color = "Rendements financiers (%)"),
+            vjust = -1, size = 3) +
+  
+  # Facet par société
+  facet_wrap(~Societe) +
+  
+  scale_y_continuous(
+    name = "Placements (milliards x 10) et Produits financiers (milliards)",
+    sec.axis = sec_axis(~., name = "Rendements financiers (%)")
+  ) +
+  
+  scale_fill_manual(values = c("Placements" = "#56B4E9",
+                               "Produits financiers" = "orange")) +
+  
+  scale_color_manual(values = c("Rendements financiers (%)" = "blue")) +
+  
+  labs(x = "Année", fill = "", color = "") +
+  
+  theme_minimal() +
+  theme(
+    axis.title.y.right = element_text(color = "blue"),
+    legend.position = "top"
+  )
+
+
+
+# Courbe des rdmts financiers
+
+data_short_4 <- Select_Data
+
+
+ggplot(data_short_4, aes(x = Annee, y = RdmActifs_C4, color = Societe)) +
+  geom_point() +
+  geom_text(aes(label = round(RdmActifs_C4, 2)),  
+            vjust = -0.5,  
+            size = 2.5) +
+  geom_smooth(se = FALSE) +
+ scale_x_continuous(breaks = data_short_4$Annee) +  
+  labs(title =  "Rendements financiers RisqueSolva/Solvea/Marche") +
+  theme_minimal()
+
+data_short_4 %>% 
+  ggplot(aes(x = Annee, y = RdmActifs_C4))  +  
+  geom_point(aes(color = Societe), size = 2) +
+  geom_text_repel(aes(label = Societe, color = Societe),
+                  size = 4, max.overlaps = 10, segment.size = 0.2) +
+  scale_color_brewer(palette = "Dark2") +
+  geom_smooth(se = TRUE, color = "blue", linetype = "dashed") +
+  scale_x_continuous(breaks = unique(data_short_4$Annee)) +
+  xlab("Année") +
+  ylab(" Rendements financiers") +
+  ggtitle("Évolution des taux de rendements RisqueSolva/Solvea/Marche") +
+  theme(
+    plot.title = element_text(size = 10),
+    legend.position = "none"  
+  )
+
+
+### Courbe des rdmts Immo
+
+
+data_short_5 <- Select_Data 
+
+ggplot(data_short_5, aes(Annee, RdmActifs_Immo, color = Societe)) +
+  geom_point() + geom_smooth(se = FALSE) +
+ scale_x_continuous(breaks = data_short_5$Annee) + 
+  labs(title =  "Rendements financiers Immo RisqueSolva/Solvea/Marche") +
+  theme_minimal()
+
+df_long <- data_short_5 %>%
+  pivot_longer(
+    cols = c(RdmActifs_Immo, RdmActifs_C4),
+    names_to = "TypeActif",
+    values_to = "Rendement"
+  )
+
+ggplot(df_long, aes(x = Annee, y = Rendement, color = Societe, linetype = TypeActif)) +
+  geom_point() +
+  geom_line() +
+  geom_smooth(aes(group = interaction(Societe, TypeActif)), se = FALSE) +
+  labs(
+    title = "Rendements financiers Immobiliers et Actifs totaux",
+    y = "Rendement",
+    x = "Année",
+    color = "Societe",
+    linetype = "Type d'actif"
+  ) +
+  theme_minimal()
+
+ggplot(df_long, aes(x = Annee, y = Rendement, color = Societe)) +
+  geom_point() +
+  geom_line() +
+  geom_smooth(se = FALSE, aes(group = Societe)) +
+  facet_wrap(~ TypeActif, scales = "free_y") +
+  labs(
+    title = "Rendements financiers par type d'actif",
+    y = "Rendement",
+    x = "Année",
+    color = "Pays"
+  ) +
+  theme_minimal()
+
+
+
+# 
+
+ggplot(data_short_5, aes(x = Annee, y = ProportionDroitsImmobiliers, color = Societe)) +
+  geom_point() +
+  geom_text(aes(label = round(ProportionDroitsImmobiliers, 2)),  
+            vjust = -0.5,  
+            size = 2.5) +
+  geom_smooth(se = FALSE) +
+ scale_x_continuous(breaks = data_short_5$Annee) +  labs(title =  "Proportion Immobiliers") +
+  theme_minimal()
+
+ggplot(data_short_5, aes(x = Annee, y = ProportionCF_Immo, color = Societe)) +
+  geom_point() +
+  geom_text(aes(label = round(ProportionCF_Immo, 2)),  
+            vjust = -0.5,  
+            size = 2.5) +
+  geom_smooth(se = FALSE) +
+ scale_x_continuous(breaks = data_short_5$Annee) +  labs(title =  "Proportion des charges financières immobilières") +
+  theme_minimal()
+
